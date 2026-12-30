@@ -10,6 +10,14 @@ struct ProtocolTests {
     let pairID = "aabbccddeeff0011"
     let key = Data(repeating: 5, count: 32)
 
+    @Test func connectionErrorsKeepTheirCause() {
+        #expect(NetworkChannel.syncError(from: .posix(.ENETDOWN), reason: .localNetworkDenied) == SyncError("local_network_denied"))
+        #expect(NetworkChannel.syncError(from: .posix(.ETIMEDOUT)) == .timeout)
+        #expect(NetworkChannel.syncError(from: .posix(.EACCES)) == SyncError("permission_denied"))
+        #expect(NetworkChannel.syncError(from: .posix(.ENETDOWN)) == SyncError("network_unavailable"))
+        #expect(NetworkChannel.syncError(from: .posix(.EHOSTUNREACH)) == .unreachable)
+    }
+
     /// 起一个 Mac 端会话，返回手机这头的通道和会话结束后的报告。
     func session(_ host: TestHost) -> (channel: MemoryChannel, report: Task<SyncSessionReport, Never>) {
         let (phone, mac) = MemoryChannel.pair()

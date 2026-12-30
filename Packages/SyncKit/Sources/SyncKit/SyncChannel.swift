@@ -146,7 +146,9 @@ public final class NetworkChannel: SyncChannel, @unchecked Sendable {
                 connection.stateUpdateHandler = { [weak self] state in
                     switch state {
                     case .ready: self?.finishStart(nil)
-                    case .failed(let error), .waiting(let error): self?.finishStart(Self.syncError(from: error))
+                    case .failed(let error), .waiting(let error):
+                        guard let self else { return }
+                        self.finishStart(Self.syncError(from: error, reason: self.connection.currentPath?.unsatisfiedReason))
                     case .cancelled: self?.finishStart(SyncError.connectionClosed)
                     default: break
                     }
@@ -175,9 +177,15 @@ public final class NetworkChannel: SyncChannel, @unchecked Sendable {
         }
     }
 
-    static func syncError(from error: NWError) -> SyncError {
-        if case .tls = error { return SyncError("handshake_failed") }
-        return .unreachable
+    static func syncError(from error: NWError, reason: NWPath.UnsatisfiedReason? = nil) -> SyncError {
+        if reason == .localNetworkDenied { return SyncError("local_network_denied") }
+        switch error {
+        case .tls: return SyncError("handshake_failed")
+        case .posix(.ETIMEDOUT): return .timeout
+        case .posix(.EACCES), .posix(.EPERM): return SyncError("permission_denied")
+        case .posix(.ENETDOWN), .posix(.ENETUNREACH): return SyncError("network_unavailable")
+        default: return .unreachable
+        }
     }
 
     public func send(_ frame: SyncFrame) async throws {

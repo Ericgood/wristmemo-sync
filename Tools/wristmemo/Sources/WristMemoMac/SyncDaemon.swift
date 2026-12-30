@@ -173,7 +173,7 @@ public actor SyncDaemon: SyncServerDelegate {
         } catch {
             // 密钥不对的连接在握手阶段就失败，到不了这里之后的任何逻辑
             activeSessions -= 1
-            log("handshake rejected")
+            log("connection failed: \((error as? SyncError)?.code ?? "internal_error")")
             return
         }
         // 超时就关连接；会话自己会收尾并给出报告（里面有是哪一对设备），不会丢信息
