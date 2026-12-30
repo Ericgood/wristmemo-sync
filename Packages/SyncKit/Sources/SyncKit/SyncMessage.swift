@@ -41,6 +41,7 @@ public struct SyncMessage: Codable, Equatable, Sendable {
     public var hosts: [String]?
     public var port: Int?
     public var files: [SyncFile]?
+    public var phoneStatus: PhoneStatus?
     public var paths: [String]?
     public var path: String?
     public var sha256: String?

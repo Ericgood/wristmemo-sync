@@ -105,7 +105,7 @@ sh skill/scripts/bootstrap.sh install-skill "$HOME/.agents/skills"     # Codex
 "$WM" days
 ```
 
-确认 `devices` 里有用户的手机，并且 `devices[0].library.days` 大于 0（还没配对时 `devices` 是空的）。再挑记录里应该有的一个词试一次 `"$WM" search <词>`（可以问用户最近聊过什么）。然后向用户汇报：
+确认 `devices` 里有用户的手机。查看对应设备的 `phoneStatus`。若 `reported` 为真，向用户说明快照接收时间 `reportedAt`、待转写段数 `pendingCount` 和最新录音开始时间 `latestRecordingAt`（没有录音时省略）。若未上报或字段缺失，说明手机状态未知。即使 `library.days` 为 0，也可能已有录音在等转写。有文字的情况下再挑记录里应该有的一个词试一次 `"$WM" search <词>`（可以问用户最近聊过什么）。然后向用户汇报：
 
 - 已配对的设备名、同步了多少天（从哪天到哪天）、记录文件夹的位置；
 - 以后可以直接问你「我上周怎么说的……」这类问题；
@@ -128,7 +128,7 @@ iPhone 上打开「快捷指令」→「自动化」→ 新建个人自动化 �
 | 命令返回 `"error": "service_not_running"`，或 `status` 里 `service.running` 为 `false` | `"$WM" service install` |
 | `status` 里 `service.error` 为 `port_in_use`（`doctor` 里「监听端口」不通过） | `"$WM" setup --port 47322`（或别的空闲端口），再 `"$WM" pair` 重新配对 |
 | 手机扫码后提示连不上 | 手机和 Mac 同一个 Wi-Fi、不是访客网络（有些路由器开了「AP 隔离」，设备之间互相看不见）；iPhone「设置 → 隐私与安全性 → 本地网络」里打开 WristMemo；Mac 开了防火墙时允许 wristmemo |
-| 配对成功但没有记录 | 手机上还没有转写完成的内容，或第一次同步还在进行；看 `"$WM" status` |
+| 配对成功但没有记录 | 用 `"$WM" status` 看手机快照和文字覆盖日期，不能只凭 Mac 没有文字判断手机没有录音 |
 | 日志 | `~/Library/Application Support/WristMemo/logs/serve.log`（只有事件和数量，没有记录内容） |
 
 ## 升级
@@ -140,7 +140,7 @@ sh skill/scripts/bootstrap.sh update
 sh skill/scripts/bootstrap.sh install-skill "<同上的技能目录>"
 ```
 
-设置和配对都保留，不用重新扫码。
+设置和配对都保留，不用重新扫码。Mac 端 0.2.0 起支持手机状态快照。两端都升级后，在手机上点一次「立即同步」即可上报，文字没有变化也能更新状态。
 
 ## 卸载
 

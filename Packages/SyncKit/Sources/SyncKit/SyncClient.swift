@@ -66,20 +66,21 @@ public enum SyncClient {
         return try peerInfo(from: try await channel.receiveMessage(), expecting: .paired)
     }
 
-    /// 报到之后的传输：指纹一样就结束，否则发清单、补对方缺的文件、等对方确认落盘。
+    /// 报到之后的传输：即使文件相同也要提交手机快照，并等 Mac 确认落盘。
     public static func transfer(
         over channel: any SyncChannel, peerHead: String, source: any SyncSource,
         progress: (@Sendable (SyncProgress) -> Void)? = nil
     ) async throws -> SyncPushResult {
         let manifest = try await source.manifest()
         let head = manifest.head
-        if head == peerHead {
+        if head == peerHead, manifest.phoneStatus == nil {
             try? await channel.send(SyncMessage(.bye))
             return SyncPushResult(head: head, sentFiles: 0, sentBytes: 0, alreadyUpToDate: true)
         }
 
         var announce = SyncMessage(.manifest)
         announce.files = manifest.files
+        announce.phoneStatus = manifest.phoneStatus
         announce.head = head
         try await channel.send(announce)
 
@@ -117,7 +118,7 @@ public enum SyncClient {
         let committed = try await channel.receiveMessage()
         guard committed.op == .committed, committed.head == head else { throw SyncError.headMismatch }
         try? await channel.send(SyncMessage(.bye))
-        return SyncPushResult(head: head, sentFiles: wanted.count, sentBytes: sentBytes, alreadyUpToDate: false)
+        return SyncPushResult(head: head, sentFiles: wanted.count, sentBytes: sentBytes, alreadyUpToDate: head == peerHead && wanted.isEmpty)
     }
 
     private static func challenge(from channel: any SyncChannel) async throws -> (nonce: Data, hostName: String) {

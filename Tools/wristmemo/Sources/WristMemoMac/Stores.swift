@@ -2,7 +2,7 @@ import Foundation
 import SyncKit
 
 public enum WristMemoVersion {
-    public static let current = "0.1.0"
+    public static let current = "0.2.0"
 }
 
 /// Mac 端自己的文件都放在一个目录里（默认 `~/Library/Application Support/WristMemo`）。

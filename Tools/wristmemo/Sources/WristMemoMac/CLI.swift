@@ -52,7 +52,7 @@ public struct CLI: Sendable {
         wristmemo：把 iPhone 上 WristMemo 的文字记录同步到这台 Mac，并供 AI 助手查询。
 
         查询
-          wristmemo status                          是否已配对、上次同步时间、覆盖哪些天
+          wristmemo status                          配对与同步时间、待转写段数、最新录音时间和文字覆盖日期
           wristmemo search <词…> [--from 日期] [--to 日期] [--kind 类型] [--limit 数量]
           wristmemo days [--from 日期] [--to 日期]   有哪些天
           wristmemo day <日期>                       某一天的概览：回顾、每小时摘要、场景、要点（日期写成 2026-11-09）
@@ -203,6 +203,13 @@ public struct CLI: Sendable {
             let lastChangeAt: String?
         }
 
+        struct PhoneSnapshot: Encodable {
+            let reported: Bool
+            let reportedAt: String?
+            let pendingCount: Int?
+            let latestRecordingAt: String?
+        }
+
         struct Device: Encodable {
             let pairID: String
             let name: String
@@ -211,6 +218,7 @@ public struct CLI: Sendable {
             let lastSyncAt: Date?
             let lastError: String?
             let library: Library
+            let phoneStatus: PhoneSnapshot
         }
 
         let version: String
@@ -221,13 +229,23 @@ public struct CLI: Sendable {
         let hints: [String]
     }
 
-    func libraryInfo(path: String) -> StatusOutput.Library {
+    private func deviceInfo(_ pair: PairRecord, state: DaemonState.PairState?) -> StatusOutput.Device {
+        let path = pair.libraryPath
         let library = LibraryStore(root: URL(fileURLWithPath: path, isDirectory: true))
         let dates = LibraryReader(library: library).dates()
-        return StatusOutput.Library(
-            path: path, exists: FileManager.default.fileExists(atPath: path), days: dates.count, firstDay: dates.last, lastDay: dates.first,
-            lastChangeAt: library.manifestInfo()?.updatedAt
+        let info = library.manifestInfo()
+        // 解绑后原文件夹可能被另一台手机复用，不把上一台的快照当成新手机的状态。
+        let status = info?.source.deviceID == pair.deviceID ? info?.phoneStatus : nil
+        let snapshot = StatusOutput.PhoneSnapshot(
+            reported: status != nil, reportedAt: status == nil ? nil : info?.phoneStatusAt,
+            pendingCount: status?.pendingCount, latestRecordingAt: status?.latestRecordingAt
         )
+        let contents = StatusOutput.Library(
+            path: path, exists: FileManager.default.fileExists(atPath: path), days: dates.count, firstDay: dates.last, lastDay: dates.first,
+            lastChangeAt: info?.fileCount == 0 ? nil : info?.updatedAt
+        )
+        return .init(pairID: pair.pairID, name: pair.deviceName, pairedAt: pair.pairedAt, lastSyncAt: state?.lastSyncAt,
+                     lastError: state?.lastError, library: contents, phoneStatus: snapshot)
     }
 
     func status() -> StatusOutput {
@@ -247,11 +265,7 @@ public struct CLI: Sendable {
             version: WristMemoVersion.current, setUp: config != nil,
             service: .init(running: running, listening: running && (state?.listening ?? false), port: config?.port ?? 0,
                            error: running ? state?.listenError : nil),
-            devices: pairs.map { pair in
-                let pairState = running ? state?.pairs[pair.pairID] : nil
-                return .init(pairID: pair.pairID, name: pair.deviceName, pairedAt: pair.pairedAt, lastSyncAt: pairState?.lastSyncAt,
-                             lastError: pairState?.lastError, library: libraryInfo(path: pair.libraryPath))
-            },
+            devices: pairs.map { deviceInfo($0, state: running ? state?.pairs[$0.pairID] : nil) },
             pairing: pairing, hints: hints
         )
     }
@@ -278,7 +292,7 @@ public struct CLI: Sendable {
 
     private func lastChange(_ libraryPath: String) -> Date? {
         LibraryStore(root: URL(fileURLWithPath: libraryPath, isDirectory: true)).manifestInfo()
-            .flatMap { ISO8601DateFormatter().date(from: $0.updatedAt) }
+            .flatMap { $0.fileCount == 0 ? nil : ISO8601DateFormatter().date(from: $0.updatedAt) }
     }
 
     func dateOption(_ arguments: Arguments, _ name: String) throws -> String? {

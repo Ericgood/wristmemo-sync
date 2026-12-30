@@ -28,7 +28,7 @@ enum LibraryDocs {
 
         ## 怎么查
 
-        - 先看 `index.md` 了解有哪些天；`manifest.json` 里的 `updatedAt` 是最后一次同步的时间，回答时说明数据截止到什么时候。
+        - 先看 `index.md` 了解已同步的文字覆盖哪些天。用 `wristmemo status` 查看每台手机的 `phoneStatus` 快照，说明上报时间、待转写段数和最新录音开始时间。未上报时积压未知，不能从 Mac 缺少文字推断手机没有录音。
         - 有 `wristmemo` 命令时优先用它：`wristmemo search <词>`、`wristmemo day <日期>`、`wristmemo status`。
         - 没有命令时，只在 `days/**/*.md` 里搜索（`.json` 是同样内容的另一种格式，一起搜会重复）。
         - 先搜索，再只读相关的那几天。不要把整个文件夹读进上下文。
@@ -53,7 +53,7 @@ enum LibraryDocs {
             "# WristMemo 记录目录",
             "",
             "- 来源：\(source.deviceName)",
-            "- 最后同步：\(updatedAt)",
+            "- 文字清单更新：\(updatedAt)",
             "- 共 \(days.count) 天" + (days.isEmpty ? "" : "（\(days.last?.date ?? "") 至 \(days.first?.date ?? "")）"),
         ]
         var month = ""

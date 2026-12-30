@@ -13,20 +13,34 @@ public struct SyncFile: Codable, Equatable, Hashable, Sendable {
     }
 }
 
+/// 手机上次同步时的转写队列和最新录音段开始时间（带时区的 ISO 8601）。
+/// 缺少整个快照表示旧版手机没有上报。已上报但没有时间表示录音库为空。
+public struct PhoneStatus: Codable, Equatable, Sendable {
+    public let pendingCount: Int
+    public let latestRecordingAt: String?
+
+    public init(pendingCount: Int, latestRecordingAt: String?) {
+        self.pendingCount = pendingCount
+        self.latestRecordingAt = latestRecordingAt
+    }
+}
+
 /// 手机上「应该出现在 Mac 文件夹里」的全部文件。按路径排序，指纹只和内容有关。
 public struct SyncManifest: Equatable, Sendable {
     public static let maxFileSize = 64 * 1024 * 1024
     public static let maxFileCount = 100_000
 
     public let files: [SyncFile]
+    public let phoneStatus: PhoneStatus?
 
-    public init(files: [SyncFile]) {
+    public init(files: [SyncFile], phoneStatus: PhoneStatus? = nil) {
+        self.phoneStatus = phoneStatus
         self.files = files.sorted { $0.path < $1.path }
     }
 
     public static let empty = SyncManifest(files: [])
 
-    /// 清单指纹：两边一样就说明内容完全一致，不用再传任何东西。
+    /// 文件指纹保持兼容，手机状态单独比较。
     public var head: String {
         let lines = files.map { "\($0.path)\t\($0.sha256)\t\($0.size)\n" }.joined()
         return SyncCrypto.sha256Hex(Data(lines.utf8))
@@ -40,6 +54,14 @@ public struct SyncManifest: Equatable, Sendable {
 
     /// 对方发来的清单先过一遍：路径合法、不重复、大小和哈希的形状正确。
     public func validate() throws {
+        if let status = phoneStatus {
+            guard status.pendingCount >= 0 else { throw SyncError.invalidManifest }
+            if let time = status.latestRecordingAt {
+                guard time.utf8.count <= 32, ISO8601DateFormatter().date(from: time) != nil else { throw SyncError.invalidManifest }
+            } else if status.pendingCount > 0 {
+                throw SyncError.invalidManifest
+            }
+        }
         guard files.count <= Self.maxFileCount else { throw SyncError.invalidManifest }
         var seen = Set<String>()
         for file in files {

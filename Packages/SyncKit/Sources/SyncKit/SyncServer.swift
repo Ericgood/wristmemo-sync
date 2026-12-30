@@ -115,7 +115,7 @@ public enum SyncServer {
             return
         }
         guard next.op == .manifest, let files = next.files else { throw SyncError.unexpectedMessage }
-        let manifest = SyncManifest(files: files)
+        let manifest = SyncManifest(files: files, phoneStatus: next.phoneStatus)
         try manifest.validate()
         guard next.head == manifest.head else { throw SyncError.headMismatch }
 

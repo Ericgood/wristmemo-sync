@@ -11,7 +11,7 @@
 # 环境变量 WRISTMEMO_HOME 可以改安装位置（默认 ~/Library/Application Support/WristMemo），演练和测试用。
 set -eu
 
-SKILL_DIR=$(cd "$(dirname "$0")/.." && pwd)
+SKILL_DIR=$(cd "$(dirname "$0")/.." && pwd -P)
 REPO_DIR=$(cd "$SKILL_DIR/.." && pwd)
 PACKAGE_DIR="$REPO_DIR/Tools/wristmemo"
 HOME_DIR=${WRISTMEMO_HOME:-"$HOME/Library/Application Support/WristMemo"}
@@ -27,9 +27,9 @@ check() {
     version=$(sw_vers -productVersion 2>/dev/null || echo 0)
     major=${version%%.*}
     if [ "${major:-0}" -ge 13 ] 2>/dev/null; then
-        say "macOS $version：可以"
+        say "macOS ${version}：可以"
     else
-        say "不支持：需要 macOS 13 或更新（当前 $version）"; problems=1
+        say "不支持：需要 macOS 13 或更新（当前 ${version}）"; problems=1
     fi
     if xcrun --find swift >/dev/null 2>&1; then
         say "Swift 工具链：$(xcrun swift --version 2>&1 | head -1)"
@@ -37,11 +37,11 @@ check() {
         say "缺少 Swift 工具链：请运行 xcode-select --install 安装 Xcode 命令行工具（会弹出系统安装窗口，需要用户确认），装完再检查一次"
         problems=1
     fi
-    [ -f "$PACKAGE_DIR/Package.swift" ] || { say "找不到 $PACKAGE_DIR：请在完整的仓库里运行这个脚本"; problems=1; }
+    [ -f "$PACKAGE_DIR/Package.swift" ] || { say "找不到 ${PACKAGE_DIR}：请在完整的仓库里运行这个脚本"; problems=1; }
     if [ -x "$BIN" ]; then
-        say "已安装的版本：$("$BIN" version 2>/dev/null || echo 未知)（位置：$BIN）"
+        say "已安装的版本：$("$BIN" version 2>/dev/null || echo 未知)（位置：${BIN}）"
     else
-        say "尚未安装（将安装到：$HOME_DIR）"
+        say "尚未安装（将安装到：${HOME_DIR}）"
     fi
     [ "$problems" -eq 0 ] || exit 1
     say "检查通过，可以安装。"
@@ -72,7 +72,7 @@ suggest_library() {
     [ -n "$suggestion" ] || fail "没找到合适的默认位置，请让用户指定一个空文件夹"
     say "建议：$suggestion"
     if [ -e "$suggestion" ]; then state="已经存在，可以直接用"; else state="现在还不存在，安装时会新建"; fi
-    say "理由：在主目录下，后台服务写入时系统不会弹确认框；不在任何云盘同步目录里，记录的文字不会被再传到云端；$state。只存文字，一年大约几十 MB。"
+    say "理由：在主目录下，后台服务写入时系统不会弹确认框；不在任何云盘同步目录里，记录的文字不会被再传到云端；${state}。只存文字，一年大约几十 MB。"
     icloud=""
     [ -e "$HOME/Library/Mobile Documents/com~apple~CloudDocs/Documents" ] && icloud="这台 Mac 开着 iCloud「桌面与文稿」同步，"
     say "不建议：「文稿」「桌面」「下载」里的位置（${icloud}放进去文字会上云，或者后台写入要点系统确认框）；iCloud 云盘、Dropbox 等同步目录；已经有别的内容的文件夹。"
@@ -100,7 +100,7 @@ build_and_place() {
     mv -f "$BIN.new" "$BIN"
     rm -rf "$BUILD_DIR"
     trap - EXIT
-    say "程序已安装：$BIN（版本 $("$BIN" version)）"
+    say "程序已安装：${BIN}（版本 $("$BIN" version)）"
 }
 
 install() {
@@ -153,12 +153,12 @@ install_skill() {
 uninstall() {
     # 只删我们自己放进去的东西，不整目录清空：里面万一有别的文件，原样留下
     if [ ! -e "$BIN" ] && [ ! -e "$HOME_DIR/config.json" ]; then
-        say "没有发现安装（$HOME_DIR），无需卸载。"
+        say "没有发现安装（${HOME_DIR}），无需卸载。"
         return 0
     fi
     case "$HOME_DIR" in
         /*) ;;
-        *) fail "安装位置必须是绝对路径（当前：$HOME_DIR），为安全起见不删除" ;;
+        *) fail "安装位置必须是绝对路径（当前：${HOME_DIR}），为安全起见不删除" ;;
     esac
     library=""
     if [ -x "$BIN" ]; then

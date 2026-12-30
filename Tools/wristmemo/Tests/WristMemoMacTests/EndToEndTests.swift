@@ -117,6 +117,9 @@ struct EndToEndTests {
         #expect((device["library"] as? [String: Any])?["days"] as? Int == 2)
         #expect((device["library"] as? [String: Any])?["lastDay"] as? String == "2026-11-09")
         #expect(device["lastSyncAt"] != nil)
+        let legacy = try #require(device["phoneStatus"] as? [String: Any])
+        #expect(legacy["reported"] as? Bool == false)
+        #expect(legacy["pendingCount"] == nil)
         let search = try json(await rig.cli.run(["search", "体检报告"]).output)
         #expect(search["count"] as? Int == 1)
         #expect(((search["hits"] as? [[String: Any]])?.first)?["file"] as? String == "days/2026/11/2026-11-09.md")
@@ -160,6 +163,36 @@ struct EndToEndTests {
         }
         // 解绑不删已经同步下来的记录
         #expect(FileManager.default.fileExists(atPath: libraryPath + "/days/2026/11/2026-11-09.md"))
+    }
+
+    @Test func statusShowsPendingAudioEvenWhenThereAreNoTextDays() async throws {
+        let rig = try await start()
+        defer { Task { await rig.daemon.stop() } }
+        _ = await rig.cli.run(["pair", "--no-open", "--wait", "0"])
+        let offer = try #require(PendingPairing.load(paths)).qrOffer
+        #expect(await waitUntil { await rig.daemon.currentState().listening })
+        let key = SyncCrypto.randomBytes(32)
+        var source = try DaysSource([])
+        let latest = "2026-10-25T00:12:00Z"
+        source.phoneStatus = PhoneStatus(pendingCount: 8, latestRecordingAt: latest)
+        #expect(try await pairAndPush(offer, port: rig.port, source: source, key: key).sentFiles == 0)
+        let status = try json(await rig.cli.run(["status"]).output)
+        let device = try #require((status["devices"] as? [[String: Any]])?.first)
+        let phone = try #require(device["phoneStatus"] as? [String: Any])
+        #expect((device["library"] as? [String: Any])?["days"] as? Int == 0)
+        #expect((device["library"] as? [String: Any])?["lastChangeAt"] == nil)
+        #expect(phone["reported"] as? Bool == true)
+        #expect(phone["pendingCount"] as? Int == 8)
+        #expect(phone["latestRecordingAt"] as? String == latest)
+        #expect(phone["reportedAt"] as? String != nil)
+
+        #expect(await waitUntil { await rig.daemon.currentState().listening })
+        source.phoneStatus = PhoneStatus(pendingCount: 0, latestRecordingAt: latest)
+        #expect(try await push(pairID: offer.pairID, key: key, port: rig.port, source: source).sentFiles == 0)
+        await rig.daemon.stop()
+        let saved = try json(await rig.cli.run(["status"]).output)
+        let savedDevice = try #require((saved["devices"] as? [[String: Any]])?.first)
+        #expect((savedDevice["phoneStatus"] as? [String: Any])?["pendingCount"] as? Int == 0)
     }
 
     @Test func firstSyncFailureIsReportedHonestlyAndTheLongTermKeyWorksRightAway() async throws {

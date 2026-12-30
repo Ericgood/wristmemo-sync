@@ -36,6 +36,8 @@ func sampleDay(_ date: String, review: String? = "今天主要在赶发布。", 
 struct DaysSource: SyncSource {
     let contents: [String: Data]
 
+    var phoneStatus: PhoneStatus?
+
     init(_ days: [DayDocument]) throws {
         var contents: [String: Data] = [:]
         for day in days {
@@ -46,7 +48,7 @@ struct DaysSource: SyncSource {
     }
 
     func manifest() async throws -> SyncManifest {
-        SyncManifest(files: contents.map { SyncFile(path: $0.key, sha256: SyncCrypto.sha256Hex($0.value), size: $0.value.count) })
+        SyncManifest(files: contents.map { SyncFile(path: $0.key, sha256: SyncCrypto.sha256Hex($0.value), size: $0.value.count) }, phoneStatus: phoneStatus)
     }
 
     func data(for file: SyncFile) async throws -> Data {

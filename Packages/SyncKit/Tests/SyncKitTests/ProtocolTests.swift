@@ -127,6 +127,36 @@ struct ProtocolTests {
         #expect(await host.key(forPair: offer.pairID) == nil)
     }
 
+    @Test func phoneStatusIsOptionalAndDoesNotChangeFileIdentity() throws {
+        let legacy = try SyncMessage.decode(Data(#"{"op":"manifest","files":[]}"#.utf8))
+        #expect(legacy.phoneStatus == nil)
+        let status = PhoneStatus(pendingCount: 2, latestRecordingAt: "2026-10-25T01:00:00Z")
+        let manifest = SyncManifest(files: [], phoneStatus: status)
+        #expect(manifest.head == SyncManifest.empty.head)
+        let library = LibraryStore(root: libraryRoot)
+        let source = LibrarySource(deviceName: "测试手机", deviceID: "phone")
+        try library.commit(.empty, source: source, now: Date(timeIntervalSince1970: 100))
+        let before = library.manifestInfo()?.updatedAt
+        try library.commit(manifest, source: source, now: Date(timeIntervalSince1970: 200))
+        #expect(library.currentManifest().phoneStatus == status)
+        #expect(library.manifestInfo()?.updatedAt == before)
+        #expect(library.manifestInfo()?.phoneStatusAt != before)
+        #expect(throws: SyncError.invalidManifest) {
+            try SyncManifest(files: [], phoneStatus: .init(pendingCount: -1, latestRecordingAt: nil)).validate()
+        }
+        #expect(throws: SyncError.invalidManifest) {
+            try SyncManifest(files: [], phoneStatus: .init(pendingCount: 1, latestRecordingAt: "bad")).validate()
+        }
+        // 新批次缺文件时，不能先覆盖上一次成功同步的手机状态。
+        let missing = MemorySource([dayOne: "测试"]).syncManifest.files
+        #expect(throws: SyncError.missingFile) {
+            try library.commit(SyncManifest(files: missing, phoneStatus: .init(pendingCount: 0, latestRecordingAt: nil)), source: source)
+        }
+        #expect(library.currentManifest().phoneStatus == status)
+        try library.commit(.empty, source: source)
+        #expect(library.currentManifest().phoneStatus == nil)
+    }
+
     @Test func secondPushWithSameContentTransfersNothing() async throws {
         let host = TestHost(libraryRoot: libraryRoot)
         await host.add(key: key, pairID: pairID)

@@ -25,6 +25,8 @@ struct LibraryManifestFile: Codable {
     var updatedAt: String
     var source: LibrarySource
     var files: [SyncFile]
+    var phoneStatus: PhoneStatus?
+    var phoneStatusAt: String?
     /// 程序自己生成的说明文件（README.md 等）上次写入时的哈希，用来认出用户自己放在那里的同名文件
     var generated: [String: String]?
 }
@@ -53,11 +55,11 @@ public final class LibraryStore: Sendable {
     /// 上一次完整落盘的清单。没有或读不懂时当作空的：之后收到的文件会和磁盘上已有的逐个比对，不会直接覆盖。
     public func currentManifest() -> SyncManifest {
         guard let file = manifestFile() else { return .empty }
-        return SyncManifest(files: file.files.filter { SyncPath.isAllowed($0.path) })
+        return SyncManifest(files: file.files.filter { SyncPath.isAllowed($0.path) }, phoneStatus: file.phoneStatus)
     }
 
-    public func manifestInfo() -> (head: String, updatedAt: String, source: LibrarySource, fileCount: Int)? {
-        manifestFile().map { ($0.head, $0.updatedAt, $0.source, $0.files.count) }
+    public func manifestInfo() -> (head: String, updatedAt: String, source: LibrarySource, fileCount: Int, phoneStatus: PhoneStatus?, phoneStatusAt: String?)? {
+        manifestFile().map { ($0.head, $0.updatedAt, $0.source, $0.files.count, $0.phoneStatus, $0.phoneStatusAt) }
     }
 
     private func manifestFile() -> LibraryManifestFile? {
@@ -154,7 +156,15 @@ public final class LibraryStore: Sendable {
             summary.archived.append(path)
         }
 
-        let recorded = manifestFile()?.generated ?? [:]
+        let previous = manifestFile()
+        // 只更新手机快照时，保留文字内容的落盘时间，不改写索引和用户的说明文件。
+        if var file = previous, file.source == source, file.files == manifest.files, pending.isEmpty {
+            file.phoneStatus = manifest.phoneStatus
+            file.phoneStatusAt = manifest.phoneStatus == nil ? nil : Self.iso(now)
+            try saveManifest(file)
+            return summary
+        }
+        let recorded = previous?.generated ?? [:]
         var generated: [String: String] = [:]
         for (name, text) in [
             ("README.md", LibraryDocs.readme), ("AGENTS.md", LibraryDocs.agents),
@@ -164,14 +174,18 @@ public final class LibraryStore: Sendable {
         }
 
         let file = LibraryManifestFile(head: manifest.head, updatedAt: Self.iso(now), source: source, files: manifest.files,
+                                       phoneStatus: manifest.phoneStatus, phoneStatusAt: manifest.phoneStatus == nil ? nil : Self.iso(now),
                                        generated: generated)
+        try saveManifest(file)
+        try? fileManager.removeItem(at: stagingDirectory)
+        return summary
+    }
+
+    private func saveManifest(_ file: LibraryManifestFile) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .prettyPrinted, .withoutEscapingSlashes]
         try encoder.encode(file).write(to: manifestURL, options: .atomic)
-        try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: manifestURL.path)
-
-        try? fileManager.removeItem(at: stagingDirectory)
-        return summary
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: manifestURL.path)
     }
 
     /// 把一个文件留存到 conflicts/ 或 archive/ 下：`<目录>/<时间>/<原路径>`。

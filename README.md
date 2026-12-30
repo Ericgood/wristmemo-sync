@@ -30,7 +30,7 @@
 
 ```sh
 WM="$HOME/Library/Application Support/WristMemo/bin/wristmemo"
-"$WM" status                       # 是否已配对、同步到哪一天
+"$WM" status                       # 配对、文字覆盖日期和手机上次上报的待转写段数、最新录音时间
 "$WM" search 发布 安排              # 搜索
 "$WM" day 2026-11-09               # 某一天的概览
 "$WM" day 2026-11-09 --hour 15     # 某一小时的原文
